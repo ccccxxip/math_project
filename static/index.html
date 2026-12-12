@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Транспортная задача — Метод потенциалов</title>
+  <link rel="stylesheet" href="/static/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <h1>Транспортная задача</h1>
+        <span class="tag">Метод потенциалов</span>
+      </div>
+      <div class="toolbar">
+        <select id="presetSelect" title="Выберите задачу"></select>
+        <button id="btnRandomModal" class="btn btn-soft">Случайная</button>
+        <button id="btnImportModal" class="btn btn-soft">Из CSV</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 1. УСЛОВИЕ И ВВОД -->
+    <section class="card">
+      <div class="card-head">
+        <input id="problemTitle" type="text" class="title-input" value="Транспортная задача" />
+        <button id="btnToggleInput" class="btn btn-link">Свернуть таблицу</button>
+      </div>
+
+      <div class="statement-box">
+        <span class="statement-label">Условие задачи</span>
+        <textarea id="problemStatement" rows="2" placeholder="Краткое текстовое условие задачи..."></textarea>
+      </div>
+
+      <div id="inputBody">
+        <div class="controls">
+          <label class="inline-field">Размер:
+            <input type="number" id="inputM" min="1" max="80" value="3" class="w-num" />
+            <span>×</span>
+            <input type="number" id="inputN" min="1" max="80" value="3" class="w-num" />
+          </label>
+          <label class="inline-field">Начальный план:
+            <select id="selectMethod">
+              <option value="least_cost">Метод минимального элемента</option>
+              <option value="northwest">Северо-западный угол</option>
+            </select>
+          </label>
+          <label class="inline-field" title="Штраф за единицу недопоставки или хранения остатка в открытой задаче">Штраф фикт.:
+            <input type="number" id="inputDummyCost" min="0" step="any" value="0" class="w-num" />
+          </label>
+          <button id="btnSolve" class="btn btn-primary solve-btn">Решить</button>
+        </div>
+
+        <div class="meta-line">
+          <span id="balanceBadge" class="badge"></span>
+          <span class="muted">Числа — тарифы, <code>X</code> — закрытый маршрут</span>
+        </div>
+
+        <div id="inputMatrixWrap" class="table-scroll input-scroll"></div>
+      </div>
+    </section>
+
+    <div id="errorBox" class="error-box hidden"></div>
+
+    <!-- 2. РЕЗУЛЬТАТ -->
+    <section id="resultsSection" class="card hidden">
+      <div class="answer-head">
+        <div>
+          <div class="answer-label">Минимальные затраты</div>
+          <div id="answerCost" class="answer-value">—</div>
+          <div id="answerMeta" class="muted"></div>
+        </div>
+        <button id="btnExportCsv" class="btn btn-soft">Скачать отчёт (CSV)</button>
+      </div>
+
+      <div class="tabs">
+        <button class="tab active" data-tab="plan">Ответ</button>
+        <button class="tab" data-tab="steps">По шагам</button>
+        <button class="tab" data-tab="graph">Схема маршрутов</button>
+        <button class="tab" data-tab="compare">Сравнение и альтернатива</button>
+      </div>
+
+      <div id="tab-plan" class="tab-pane active">
+        <p id="statusNote" class="note hidden"></p>
+        <div id="resultMatrixWrap" class="table-scroll"></div>
+        <div id="basisHint" class="muted small-note"></div>
+        <h3 class="subhead">Куда и сколько везти</h3>
+        <div id="routesWrap" class="table-scroll"></div>
+      </div>
+
+      <div id="tab-steps" class="tab-pane">
+        <div class="step-bar">
+          <button id="btnPrevStep" class="btn btn-soft">◀</button>
+          <span id="stepCounter" class="step-counter">Шаг 1</span>
+          <button id="btnNextStep" class="btn btn-soft">▶</button>
+          <span id="stepDesc" class="muted"></span>
+        </div>
+        <div id="stepMatrixWrap" class="table-scroll relative-wrap"></div>
+      </div>
+
+      <div id="tab-graph" class="tab-pane">
+        <div id="graphWrap" class="graph-box"></div>
+      </div>
+
+      <div id="tab-compare" class="tab-pane">
+        <h3 class="subhead">Сравнение способов начального плана</h3>
+        <div id="compareWrap"></div>
+        <h3 class="subhead" style="margin-top:22px;">Альтернативный оптимальный план</h3>
+        <p id="altMessage" class="note"></p>
+        <div id="altMatrixWrap" class="table-scroll"></div>
+      </div>
+    </section>
+  </main>
+
+  <div id="modalRandom" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><h3>Случайная задача</h3><button class="btn btn-link close-modal" data-close="modalRandom">✕</button></div>
+      <div class="form-grid">
+        <label>Поставщики (m) <input id="rndM" type="number" min="1" max="80" value="4" /></label>
+        <label>Потребители (n) <input id="rndN" type="number" min="1" max="80" value="5" /></label>
+        <label>Тип задачи
+          <select id="rndMode">
+            <option value="closed">Закрытая (Σp = Σr)</option>
+            <option value="excess_supply">Открытая (избыток)</option>
+            <option value="excess_demand">Открытая (дефицит)</option>
+            <option value="random">Случайный</option>
+          </select>
+        </label>
+        <label>Запреты (%) <input id="rndForbidden" type="number" min="0" max="40" value="0" /></label>
+        <label>Мин. тариф <input id="rndMin" type="number" value="1" /></label>
+        <label>Макс. тариф <input id="rndMax" type="number" value="40" /></label>
+      </div>
+      <div class="modal-foot"><button id="btnGenRandom" class="btn btn-primary">Создать и решить</button></div>
+    </div>
+  </div>
+
+  <div id="modalImport" class="modal hidden">
+    <div class="modal-box">
+      <div class="modal-head"><h3>Импорт таблицы (CSV / Excel)</h3><button class="btn btn-link close-modal" data-close="modalImport">✕</button></div>
+      <input id="csvFileInput" type="file" accept=".csv,.txt,.tsv" class="file-input" />
+      <textarea id="csvTextarea" rows="7" placeholder="Поставщик \ Потребитель;П1;П2;Запасы&#10;Склад 1;2;5;30&#10;Склад 2;4;1;20&#10;Потребности;25;25;"></textarea>
+      <div class="modal-foot">
+        <button id="btnSampleCsv" class="btn btn-soft">Пример</button>
+        <button id="btnConfirmImport" class="btn btn-primary">Загрузить и решить</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
