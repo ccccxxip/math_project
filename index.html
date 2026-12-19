@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Транспортная задача — Лесная компания</title>
+  <style>
+    body {
+      margin: 0;
+      padding: 24px 16px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f6f7f9;
+      color: #1e293b;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 780px; margin: 0 auto; }
+    h1 { font-size: 22px; margin: 0 0 16px; }
+    h2 { font-size: 16px; margin: 0 0 10px; }
+    p { margin: 0 0 10px; font-size: 14px; color: #334155; }
+    .card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 14px;
+    }
+    .note {
+      font-size: 13px;
+      background: #f8fafc;
+      border-left: 3px solid #2563eb;
+      padding: 8px 12px;
+      border-radius: 6px;
+      margin-top: 10px;
+    }
+    .tabs { display: flex; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; }
+    .tab {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #334155;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: #2563eb;
+      border-color: #2563eb;
+      color: #fff;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+    }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 8px 10px;
+      text-align: center;
+    }
+    th { background: #f8fafc; font-weight: 600; }
+    .row-head { text-align: left; background: #f8fafc; font-weight: 600; }
+    .sum { background: #f8fafc; font-weight: 700; }
+    .filled { background: #ecfdf5; }
+    .dummy { background: #fffbeb; }
+    .qty { font-size: 15px; font-weight: 700; display: block; }
+    .sub { font-size: 11.5px; color: #64748b; display: block; }
+    .result-box {
+      margin-top: 12px;
+      padding: 10px 14px;
+      background: #eff6ff;
+      border-radius: 8px;
+      font-size: 14px;
+    }
+    .result-box b { font-size: 18px; color: #1d4ed8; }
+    ul { margin: 10px 0 0; padding-left: 20px; font-size: 13.5px; }
+    li { margin-bottom: 4px; }
+    .best { color: #059669; font-weight: 700; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1 id="title">Транспортная задача</h1>
+
+    <div class="card">
+      <h2>1. Условие и тарифы</h2>
+      <p id="taskText"></p>
+      <div id="initTable"></div>
+      <div class="note" id="balanceNote"></div>
+    </div>
+
+    <div class="card">
+      <h2>2. Решение задачи</h2>
+      <div class="tabs">
+        <button class="tab active" id="btnNW">Метод северо-западного угла</button>
+        <button class="tab" id="btnLC">Метод наименьших затрат</button>
+      </div>
+      <div id="planTable"></div>
+      <div class="result-box" id="costBox"></div>
+      <ul id="routesList"></ul>
+    </div>
+
+    <div class="card">
+      <h2>3. Сравнение методов</h2>
+      <div id="compareTable"></div>
+    </div>
+  </div>
+
+  <script>
+    const fmt = (n) => Number(n).toLocaleString("ru-RU");
+    let appData = null;
+    let current = "northwest";
+
+    function renderInit() {
+      const t = appData.task, b = appData.table;
+      document.getElementById("title").textContent = t.title;
+      document.getElementById("taskText").textContent = t.text;
+
+      let h = `<table><thead><tr><th>Лесосека \\ Завод</th>`;
+      t.consumers.forEach((c) => { h += `<th>${c}</th>`; });
+      h += `<th class="sum">Запасы</th></tr></thead><tbody>`;
+      t.suppliers.forEach((s, i) => {
+        h += `<tr><td class="row-head">${s}</td>`;
+        t.distances[i].forEach((km) => {
+          h += `<td><b>${fmt(km * t.rate_per_km)} ₽</b><span class="sub">${km} км × ${t.rate_per_km} ₽</span></td>`;
+        });
+        h += `<td class="sum">${t.supplies[i]}</td></tr>`;
+      });
+      h += `<tr class="sum"><td class="row-head">Потребности</td>`;
+      t.demands.forEach((d) => { h += `<td>${d}</td>`; });
+      h += `<td>80 / 75</td></tr></tbody></table>`;
+      document.getElementById("initTable").innerHTML = h;
+
+      document.getElementById("balanceNote").textContent =
+        `Сумма запасов (80) больше суммы потребностей (75) на 5 лесовозов — задача открытая. ` +
+        `Добавляем «${b.consumers[b.dummy_col]}» с потребностью 5 и тарифом 0 руб.`;
+    }
+
+    function renderMethod() {
+      const b = appData.table;
+      const sol = appData[current];
+      document.getElementById("btnNW").classList.toggle("active", current === "northwest");
+      document.getElementById("btnLC").classList.toggle("active", current === "least_cost");
+
+      let h = `<table><thead><tr><th>Поставщик \\ Потребитель</th>`;
+      b.consumers.forEach((c, j) => {
+        h += `<th class="${j === b.dummy_col ? "dummy" : ""}">${c}</th>`;
+      });
+      h += `<th class="sum">Запасы</th></tr></thead><tbody>`;
+
+      b.suppliers.forEach((s, i) => {
+        h += `<tr><td class="row-head">${s}</td>`;
+        b.consumers.forEach((_, j) => {
+          const q = sol.plan[i][j];
+          const isDummy = j === b.dummy_col;
+          const cls = q > 0 ? (isDummy ? "dummy" : "filled") : "";
+          h += `<td class="${cls}">` +
+            (q > 0
+              ? `<span class="qty">${q}</span><span class="sub">тариф ${fmt(b.costs[i][j])} ₽</span>`
+              : `<span class="sub">— (${fmt(b.costs[i][j])} ₽)</span>`) +
+            `</td>`;
+        });
+        h += `<td class="sum">${b.supplies[i]}</td></tr>`;
+      });
+
+      h += `<tr class="sum"><td class="row-head">Потребности</td>`;
+      b.demands.forEach((d) => { h += `<td>${d}</td>`; });
+      h += `<td>${b.supplies.reduce((a, x) => a + x, 0)}</td></tr></tbody></table>`;
+      document.getElementById("planTable").innerHTML = h;
+
+      document.getElementById("costBox").innerHTML =
+        `Затраты (Z): ${sol.formula.split(" = ")[0]} = <b>${fmt(sol.total_cost)} руб.</b>`;
+
+      document.getElementById("routesList").innerHTML = sol.routes.map((r) =>
+        r.is_dummy
+          ? `<li><b>${r.from}</b>: ${r.qty} лесовозов остаются в резерве (фиктивный завод, 0 руб.)</li>`
+          : `<li><b>${r.from} → ${r.to}</b>: ${r.qty} лесовозов × ${fmt(r.cost)} руб. = ${fmt(r.subtotal)} руб.</li>`
+      ).join("");
+    }
+
+    function renderCompare() {
+      const nw = appData.northwest, lc = appData.least_cost;
+      const diff = nw.total_cost - lc.total_cost;
+      document.getElementById("compareTable").innerHTML = `
+        <table>
+          <thead><tr><th>Метод</th><th>Итоговые затраты</th><th>Вывод</th></tr></thead>
+          <tbody>
+            <tr>
+              <td class="row-head">${nw.name}</td>
+              <td><b>${fmt(nw.total_cost)} руб.</b></td>
+              <td>Простой порядок заполнения без учёта тарифов</td>
+            </tr>
+            <tr>
+              <td class="row-head">${lc.name}</td>
+              <td class="best">${fmt(lc.total_cost)} руб.</td>
+              <td class="best">Выгоднее на ${fmt(diff)} руб. (минимальные затраты)</td>
+            </tr>
+          </tbody>
+        </table>`;
+    }
+
+    fetch("/api/data").then((r) => r.json()).then((data) => {
+      appData = data;
+      renderInit();
+      renderMethod();
+      renderCompare();
+    });
+
+    document.getElementById("btnNW").onclick = () => { current = "northwest"; renderMethod(); };
+    document.getElementById("btnLC").onclick = () => { current = "least_cost"; renderMethod(); };
+  </script>
+</body>
+</html>
