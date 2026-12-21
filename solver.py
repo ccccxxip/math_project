@@ -24,25 +24,25 @@ TASK = {
     "demands": [25, 25, 25],
 }
 
-
+"""Главная цель — подготовить таблицу к решению: перевести километры в рубли и сделать задачу закрытой"""
 def prepare_balanced_table(task=TASK):
     """Переводит расстояния в тарифы (руб.) и балансирует задачу (избыток, дефицит или закрытая)."""
-    rate = task["rate_per_km"]
-    costs = [[d * rate for d in row] for row in task["distances"]]
-    supplies = list(task["supplies"])
-    demands = list(task["demands"])
-    suppliers = list(task["suppliers"])
-    consumers = list(task["consumers"])
+    rate = task["rate_per_km"] # цена перевозки за 1 км 
+    costs = [[d * rate for d in row] for row in task["distances"]] # переводим матрицу расстояний в матрицу тарифов (расстояние * 10)
+    supplies = list(task["supplies"]) # список запасов
+    demands = list(task["demands"]) # список потребностей
+    suppliers = list(task["suppliers"]) # названия поставщиков
+    consumers = list(task["consumers"]) # названия потребителей
 
-    diff = sum(supplies) - sum(demands)
-    dummy_row, dummy_col = None, None
-    if diff > 0:
+    diff = sum(supplies) - sum(demands) # разница между запасами и потребностями 
+    dummy_row, dummy_col = None, None # создаём две переменные под индекс фиктивной строки или фиктивного столбца
+    if diff > 0: # если запасов больше, чем потребностей — фиктивный потребитель
         dummy_col = len(consumers)
         consumers.append("Фиктивный завод")
-        demands.append(diff)
-        for row in costs:
+        demands.append(diff) # добавляем разницу в фиктильный столбец 
+        for row in costs: # проставляем затраты на перевозку нулями в фиктивных ячейках 
             row.append(0)
-    elif diff < 0:
+    elif diff < 0: # если потребностей больше, чем запасов — фиктивная строка 
         dummy_row = len(suppliers)
         suppliers.append("Фиктивная лесосека")
         supplies.append(-diff)
@@ -60,27 +60,26 @@ def prepare_balanced_table(task=TASK):
 
 
 def solve_northwest(table):
-    """Метод северо-западного угла (сохраняет ровно m + n - 1 базисных клеток)."""
-    m, n = len(table["supplies"]), len(table["demands"])
-    rem_s, rem_d = list(table["supplies"]), list(table["demands"])
-    plan = [[0] * n for _ in range(m)]
-    basis = []
+    """Метод северо-западного угла (сохраняет ровно m + n - 1 базисных клеток)"""
+    m, n = len(table["supplies"]), len(table["demands"]) # размеры таблицы (строки, столбцы)
+    rem_s, rem_d = list(table["supplies"]), list(table["demands"]) # копии остатков запасов и потребностей 
+    plan = [[0] * n for _ in range(m)] # пустая матрица плана m*n заполненная нулями 
+    basis = [] 
 
-    i, j = 0, 0
+    i, j = 0, 0 # начало пути левый верхний угол 
     while i < m and j < n:
-        qty = min(rem_s[i], rem_d[j])
-        plan[i][j] = qty
-        basis.append((i, j))
-        rem_s[i] -= qty
-        rem_d[j] -= qty
+        qty = min(rem_s[i], rem_d[j]) # берем мин(потребностей, запасов)
+        plan[i][j] = qty # записываем это значение в план 
+        basis.append((i, j)) # запоминаем эту клетку как базисную 
+        rem_s[i] -= qty # уменьшаем остаток у поставщика 
+        rem_d[j] -= qty # уменьшаем потребность у потребителя 
 
-        if i == m - 1 and j == n - 1:
+        if i == m - 1 and j == n - 1: # если дошли до самой правой нижней клетки - выход 
             break
-        # При одновременном обнулении сдвигаем только один индекс, сохраняя базисный 0
         if (rem_s[i] == 0 and i < m - 1) or j == n - 1:
-            i += 1
+            i += 1 # шагаем вниз если у текущ лесосеки запас = 0, есть куда идти вниз, уперлись в последний столбец 
         else:
-            j += 1
+            j += 1 # иначе шаг вправо 
 
     return _build_full_solution("Метод северо-западного угла", plan, basis, table)
 
@@ -126,29 +125,29 @@ def _compute_potentials(costs, basis, m, n):
     """Находит потенциалы u_i и v_j из системы u_i + v_j = c_ij по базисным клеткам."""
     r_adj, c_adj = [[] for _ in range(m)], [[] for _ in range(n)]
     for i, j in basis:
-        r_adj[i].append(j)
-        c_adj[j].append(i)
+        r_adj[i].append(j) # в каких столбцах у каждой строки есть базисные клетки
+        c_adj[j].append(i) # в каких строках у столбца есть базисные клетки
 
     u, v = [None] * m, [None] * n
-    u[0] = 0
-    q = deque([("r", 0)])
+    u[0] = 0 # первый потенциал 
+    q = deque([("r", 0)]) # лежат строки и столбцы, чьи потенциалы мы уже нашли, но ещё не использовали
     while q:
         kind, idx = q.popleft()
-        if kind == "r":
-            for j in r_adj[idx]:
-                if v[j] is None:
-                    v[j] = costs[idx][j] - u[idx]
-                    q.append(("c", j))
+        if kind == "r": # если достали строку 
+            for j in r_adj[idx]: # берем все столбцы j, которые образуют базисные клетки с этой строкой idx
+                if v[j] is None: # берем только тот, который мы еще не посчитали
+                    v[j] = costs[idx][j] - u[idx] # считаем его 
+                    q.append(("c", j)) # добавляем в конец списка в меткой С-столбец 
         else:
-            for i in c_adj[idx]:
-                if u[i] is None:
-                    u[i] = costs[i][idx] - v[idx]
-                    q.append(("r", i))
+            for i in c_adj[idx]: # если из списка достали столбец -> перебираем все строки i, у которых есть базисная клетка
+                if u[i] is None: # берем только те, которые мы не считали
+                    u[i] = costs[i][idx] - v[idx] # считаем 
+                    q.append(("r", i)) # добавляем в конец списка 
     return u, v
 
 
 def _find_cycle(basis, start, m, n):
-    """Находит цикл пересчёта для вводимой клетки start."""
+    """Находит цикл пересчёта для вводимой клетки start"""
     r_adj, c_adj = [[] for _ in range(m)], [[] for _ in range(n)]
     for i, j in basis:
         r_adj[i].append(j)
